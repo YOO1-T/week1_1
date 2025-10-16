@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>구구단 산성비 게임 (아이템 추가!)</title>
+    <style>
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f8ff;
+        }
+        #game-container {
+            width: 600px;
+            border: 5px solid #4682b4;
+            border-radius: 15px;
+            background-color: #ffffff;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            text-align: center;
+            padding: 20px;
+        }
+        #game-screen {
+            width: 100%;
+            height: 500px;
+            border: 2px solid #b0c4de;
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #e6f7ff, #ffffff);
+        }
+        .problem {
+            position: absolute;
+            background-color: #4CAF50; /* 기본 초록색 문제 */
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        /* [추가된 부분 1] 아이템 문제 스타일 */
+        .problem.item {
+            background-color: #ffc107; /* 노란색 아이템 문제 */
+            color: #333;
+        }
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #333;
+        }
+        #input-field {
+            width: 80%;
+            padding: 15px;
+            font-size: 1.2em;
+            margin-top: 15px;
+            border: 2px solid #ccc;
+            border-radius: 10px;
+        }
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        h1, h2 {
+            margin: 10px;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 1.2em;
+            cursor: pointer;
+            border: none;
+            border-radius: 10px;
+            background-color: #ff6347;
+            color: white;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        button:hover {
+            background-color: #ff4500;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud">
+        <span>점수: <span id="score">0</span></span>
+        <span>생명: <span id="lives">5</span></span>
+    </div>
+    <div id="game-screen">
+        <div id="start-screen">
+            <h1>구구단 산성비</h1>
+            <p>내려오는 구구단 문제의 정답을 입력하세요!</p>
+            <p style="color: #ffc107;">노란색 문제를 맞추면 5초간 느려집니다!</p>
+            <button onclick="startGame()">게임 시작</button>
+        </div>
+        <div id="game-over-screen" style="display: none;">
+            <h2>게임 종료</h2>
+            <p>최종 점수: <span id="final-score">0</span>점</p>
+            <button onclick="startGame()">다시 시작</button>
+        </div>
+    </div>
+    <input type="text" id="input-field" placeholder="정답을 입력하고 Enter" disabled>
+</div>
+
+<script>
+    const gameScreen = document.getElementById('game-screen');
+    const inputField = document.getElementById('input-field');
+    const scoreDisplay = document.getElementById('score');
+    const livesDisplay = document.getElementById('lives');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const finalScoreDisplay = document.getElementById('final-score');
+
+    let score = 0;
+    let lives = 5;
+    let gameInterval;
+    let activeProblems = [];
+    let isPlaying = false;
+
+    // [추가된 부분 2] 게임 속도 관련 변수 추가
+    const NORMAL_SPEED = 1;
+    const SLOW_SPEED = 0.5;
+    let fallSpeed = NORMAL_SPEED;
+    let slowEffectTimeout; // 속도 저하 효과의 타이머 ID를 저장할 변수
+
+    function startGame() {
+        score = 0;
+        lives = 5;
+        scoreDisplay.textContent = score;
+        livesDisplay.textContent = lives;
+        isPlaying = true;
+        inputField.disabled = false;
+        inputField.value = '';
+        inputField.focus();
+
+        startScreen.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        
+        activeProblems.forEach(p => p.element.remove());
+        activeProblems = [];
+
+        // [추가된 부분 7] 게임 재시작 시 속도 및 효과 초기화
+        fallSpeed = NORMAL_SPEED;
+        clearTimeout(slowEffectTimeout); // 이전 게임의 속도 저하 효과가 남아있지 않도록 타이머 제거
+
+        gameInterval = setInterval(createProblem, 2000);
+        
+        requestAnimationFrame(gameLoop);
+    }
+
+    function createProblem() {
+        if (!isPlaying) return;
+
+        const num1 = Math.floor(Math.random() * 8) + 2;
+        const num2 = Math.floor(Math.random() * 9) + 1;
+        const answer = num1 * num2;
+        
+        // [추가/수정된 부분 3] 20% 확률로 아이템 문제 생성
+        const isItem = Math.random() < 0.2;
+
+        const problemElement = document.createElement('div');
+        problemElement.className = 'problem';
+        if (isItem) {
+            problemElement.classList.add('item'); // 아이템일 경우 'item' 클래스 추가
+        }
+        
+        problemElement.textContent = `${num1} × ${num2} = `;
+        problemElement.dataset.answer = answer;
+
+        const startX = Math.random() * (gameScreen.clientWidth - 100);
+        problemElement.style.left = `${startX}px`;
+        problemElement.style.top = '0px';
+
+        gameScreen.appendChild(problemElement);
+        
+        activeProblems.push({
+            element: problemElement,
+            y: 0,
+            isItem: isItem // 문제 객체에 아이템 여부 저장
+        });
+    }
+    
+    function gameLoop() {
+        if (!isPlaying) return;
+
+        // [수정된 부분 4] 고정된 속도 대신 fallSpeed 변수 사용
+        activeProblems.forEach((problem, index) => {
+            problem.y += fallSpeed; // 이제 이 속도는 동적으로 변할 수 있습니다.
+            problem.element.style.top = `${problem.y}px`;
+
+            if (problem.y > gameScreen.clientHeight) {
+                problem.element.remove();
+                activeProblems.splice(index, 1);
+                updateLives(-1);
+            }
+        });
+        
+        requestAnimationFrame(gameLoop);
+    }
+
+    inputField.addEventListener('keydown', function(event) {
+        if (event.key === 'Enter' && inputField.value !== '') {
+            const userAnswer = parseInt(inputField.value);
+            let solved = false;
+
+            for (let i = activeProblems.length - 1; i >= 0; i--) {
+                const problem = activeProblems[i];
+                if (parseInt(problem.element.dataset.answer) === userAnswer) {
+                    
+                    // [추가/수정된 부분 5] 맞춘 문제가 아이템인지 확인
+                    if (problem.isItem) {
+                        activateSlowEffect(); // 아이템 효과 발동
+                    }
+
+                    problem.element.remove();
+                    activeProblems.splice(i, 1);
+                    updateScore(10);
+                    solved = true;
+                    break; 
+                }
+            }
+            
+            if (solved) {
+                inputField.style.backgroundColor = '#90ee90';
+                setTimeout(() => { inputField.style.backgroundColor = ''; }, 200);
+            } else {
+                inputField.style.backgroundColor = '#ffcccb';
+                setTimeout(() => { inputField.style.backgroundColor = ''; }, 200);
+            }
+            
+            inputField.value = '';
+        }
+    });
+
+    // [추가된 부분 6] 아이템 효과를 발동시키는 함수
+    function activateSlowEffect() {
+        // 만약 이미 느려진 상태에서 또 아이템을 맞췄다면, 이전 타이머를 취소하고 새로 5초를 세기 위함
+        clearTimeout(slowEffectTimeout); 
+
+        fallSpeed = SLOW_SPEED; // 속도를 느리게 변경
+        
+        // 5000밀리초 (5초) 후에 속도를 원래대로 되돌림
+        slowEffectTimeout = setTimeout(() => {
+            fallSpeed = NORMAL_SPEED;
+        }, 5000);
+    }
+
+    function updateScore(points) {
+        score += points;
+        scoreDisplay.textContent = score;
+    }
+
+    function updateLives(change) {
+        lives += change;
+        if (lives <= 0) {
+            lives = 0;
+            endGame();
+        }
+        livesDisplay.textContent = lives;
+    }
+
+    function endGame() {
+        isPlaying = false;
+        clearInterval(gameInterval);
+        inputField.disabled = true;
+
+        finalScoreDisplay.textContent = score;
+        gameOverScreen.style.display = 'flex';
+    }
+</script>
+
+</body>
+</html>
